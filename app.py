@@ -2,7 +2,11 @@ import streamlit as st
 import fitz
 import torch
 
-from transformers import pipeline
+from transformers import (
+    pipeline,
+    AutoTokenizer,
+    AutoModelForSeq2SeqLM
+)
 from sumy.parsers.plaintext import PlaintextParser
 from sumy.nlp.tokenizers import Tokenizer
 from sumy.summarizers.text_rank import TextRankSummarizer
@@ -16,14 +20,33 @@ st.set_page_config(
 
 @st.cache_resource
 def load_models():
+
     device = 0 if torch.cuda.is_available() else -1
 
+    model_name = "sshleifer/distilbart-cnn-12-6"
+
+    # Load tokenizer from safe model revision
+    tokenizer = AutoTokenizer.from_pretrained(
+        model_name,
+        revision="refs/pr/29"
+    )
+
+    # Load SafeTensors model
+    model = AutoModelForSeq2SeqLM.from_pretrained(
+        model_name,
+        revision="refs/pr/29",
+        use_safetensors=True
+    )
+
+    # Create summarization pipeline
     ai_model = pipeline(
         "summarization",
-        model="sshleifer/distilbart-cnn-12-6",
+        model=model,
+        tokenizer=tokenizer,
         device=device
     )
 
+    # Load keyword extraction model
     keyword_model = KeyBERT(
         model="all-MiniLM-L6-v2"
     )
