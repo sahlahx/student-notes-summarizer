@@ -1,14 +1,21 @@
-# PAGE SETTINGS
+import streamlit as st
+import fitz
+import torch
+
+from transformers import pipeline
+from sumy.parsers.plaintext import PlaintextParser
+from sumy.nlp.tokenizers import Tokenizer
+from sumy.summarizers.text_rank import TextRankSummarizer
+from keybert import KeyBERT
+
 st.set_page_config(
     page_title="Student Notes Summarizer",
     page_icon="📚",
     layout="wide"
 )
 
-# LOAD MODELS
 @st.cache_resource
 def load_models():
-
     device = 0 if torch.cuda.is_available() else -1
 
     ai_model = pipeline(
@@ -24,7 +31,6 @@ def load_models():
     return ai_model, keyword_model
 
 
-# WEBSITE DESIGN
 st.title("📚 Student Notes & Document Summarizer")
 
 st.write(
@@ -45,61 +51,46 @@ input_method = st.radio(
 text = ""
 
 if input_method == "Paste Text":
-
     text = st.text_area(
         "Paste your lecture notes:",
-        height=250,
-        placeholder="Enter your lecture notes here..."
+        height=250
     )
 
 else:
-
     uploaded_file = st.file_uploader(
         "Upload your lecture notes PDF",
         type=["pdf"]
     )
 
-    if uploaded_file is not None:
-
+    if uploaded_file:
         document = fitz.open(
             stream=uploaded_file.read(),
             filetype="pdf"
         )
 
-        for page in document:
-            text += page.get_text()
+        text = "".join(
+            page.get_text() for page in document
+        )
 
-        st.success("PDF uploaded and text extracted!")
-
-        st.write("Total Pages:", len(document))
+        st.success("PDF text extracted successfully!")
 
         with st.expander("Preview Extracted Text"):
             st.write(text[:2000])
 
 st.divider()
 
-# SUMMARY SETTINGS
-st.subheader("2. Generate Your Summary")
-
 if st.button("✨ Generate Summary", type="primary"):
 
     if len(text.split()) < 50:
-
-        st.warning(
-            "Please provide at least 50 words of study material."
-        )
+        st.warning("Please enter at least 50 words.")
 
     else:
-
         try:
-
-            with st.spinner("Loading NLP models..."):
-
+            with st.spinner("Loading AI models..."):
                 ai_model, keyword_model = load_models()
 
             with st.spinner("Generating summaries..."):
 
-                # EXTRACTIVE SUMMARY
                 parser = PlaintextParser.from_string(
                     text,
                     Tokenizer("english")
@@ -108,8 +99,7 @@ if st.button("✨ Generate Summary", type="primary"):
                 text_rank = TextRankSummarizer()
 
                 extractive_result = text_rank(
-                    parser.document,
-                    3
+                    parser.document, 3
                 )
 
                 extractive_summary = " ".join(
@@ -117,17 +107,17 @@ if st.button("✨ Generate Summary", type="primary"):
                     for sentence in extractive_result
                 )
 
-                # ABSTRACTIVE SUMMARY
-                ai_result = ai_model(
+                abstractive_result = ai_model(
                     text[:3000],
                     max_length=100,
                     min_length=25,
                     do_sample=False
                 )
 
-                abstractive_summary = ai_result[0]["summary_text"]
+                abstractive_summary = (
+                    abstractive_result[0]["summary_text"]
+                )
 
-                # KEYWORD EXTRACTION
                 keywords = keyword_model.extract_keywords(
                     text[:30000],
                     keyphrase_ngram_range=(1, 2),
@@ -135,63 +125,32 @@ if st.button("✨ Generate Summary", type="primary"):
                     top_n=10
                 )
 
-            # DISPLAY RESULTS
             st.success("Summaries generated successfully!")
 
-            st.divider()
-
-            st.subheader("3. Extractive Summary")
-
+            st.subheader("2. Extractive Summary")
             st.write(extractive_summary)
 
-            st.subheader("4. Abstractive Summary")
-
+            st.subheader("3. Abstractive Summary")
             st.write(abstractive_summary)
 
-            st.subheader("5. Important Keywords")
+            st.subheader("4. Important Keywords")
 
             for keyword, score in keywords:
-                st.write(
-                    f"• {keyword} — Score: {score:.3f}"
-                )
+                st.write(f"• {keyword} — {score:.3f}")
 
-            # STATISTICS
-            original_words = len(text.split())
-
-            extractive_words = len(
-                extractive_summary.split()
-            )
-
-            abstractive_words = len(
-                abstractive_summary.split()
-            )
-
-            st.divider()
-
-            st.subheader("6. Summary Statistics")
+            st.subheader("5. Summary Statistics")
 
             col1, col2, col3 = st.columns(3)
 
-            col1.metric(
-                "Original Words",
-                original_words
-            )
-
+            col1.metric("Original Words", len(text.split()))
             col2.metric(
                 "Extractive Words",
-                extractive_words
+                len(extractive_summary.split())
             )
-
             col3.metric(
                 "Abstractive Words",
-                abstractive_words
-            )
-
-            st.info(
-                "The AI-generated summary processes the first "
-                "3,000 characters of the document."
+                len(abstractive_summary.split())
             )
 
         except Exception as error:
-
             st.error(f"Something went wrong: {error}")
