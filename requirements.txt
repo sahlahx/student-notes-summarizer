@@ -1,4 +1,3 @@
-
 streamlit
 transformers==4.57.3
 torch
@@ -9,3 +8,4 @@ sentence-transformers
 nltk
 rouge-score
 reportlab
+safetensors
